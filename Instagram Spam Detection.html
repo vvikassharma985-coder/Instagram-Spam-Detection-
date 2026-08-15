@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Instagram Spam Detection</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --bg-elevated: #141414;
+    --card: #1a1a1a;
+    --card-hover: #222222;
+    --border: #2a2a2a;
+    --fg: #fafafa;
+    --fg-muted: #8e8e8e;
+    --fg-dim: #555555;
+    --accent: #f56040;
+    --accent-glow: rgba(245, 96, 64, 0.25);
+    --accent-secondary: #c13584;
+    --safe: #00c851;
+    --safe-bg: rgba(0, 200, 81, 0.1);
+    --safe-border: rgba(0, 200, 81, 0.25);
+    --spam: #ff1744;
+    --spam-bg: rgba(255, 23, 68, 0.1);
+    --spam-border: rgba(255, 23, 68, 0.25);
+    --warn: #ffab00;
+    --warn-bg: rgba(255, 171, 0, 0.1);
+    --warn-border: rgba(255, 171, 0, 0.25);
+    --radius: 14px;
+    --radius-sm: 8px;
+    --radius-lg: 20px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background atmosphere */
+  .bg-atmosphere {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .bg-atmosphere::before {
+    content: '';
+    position: absolute;
+    top: -30%;
+    left: -10%;
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(245,96,64,0.08) 0%, transparent 70%);
+    animation: floatBlob 20s ease-in-out infinite;
+  }
+  .bg-atmosphere::after {
+    content: '';
+    position: absolute;
+    bottom: -20%;
+    right: -10%;
+    width: 500px;
+    height: 500px;
+    background: radial-gradient(circle, rgba(193,53,132,0.06) 0%, transparent 70%);
+    animation: floatBlob 25s ease-in-out infinite reverse;
+  }
+  @keyframes floatBlob {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(60px, -40px) scale(1.1); }
+    66% { transform: translate(-30px, 50px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .noise-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 128px 128px;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--fg-dim); }
+
+  /* Layout */
+  .app-container {
+    position: relative;
+    z-index: 2;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 20px 60px;
+  }
+
+  /* Header */
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 0 40px;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .logo-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .logo-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-secondary), #fd1d1d, #f77737);
+    background-size: 300% 300%;
+    animation: gradientShift 6s ease infinite;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    color: #fff;
+    box-shadow: 0 4px 20px var(--accent-glow);
+  }
+  @keyframes gradientShift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  .logo-text h1 {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    line-height: 1.2;
+  }
+  .logo-text p {
+    font-size: 12px;
+    color: var(--fg-muted);
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .header-stats {
+    display: flex;
+    gap: 20px;
+  }
+  .header-stat {
+    text-align: center;
+  }
+  .header-stat-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .header-stat-label {
+    font-size: 11px;
+    color: var(--fg-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-top: 2px;
+  }
+
+  /* Tabs */
+  .tab-bar {
+    display: flex;
+    gap: 4px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px;
+    margin-bottom: 28px;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    flex: 1;
+    min-width: 120px;
+    padding: 12px 18px;
+    border: none;
+    background: transparent;
+    color: var(--fg-muted);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--fg); background: rgba(255,255,255,0.04); }
+  .tab-btn.active {
+    background: var(--card);
+    color: var(--fg);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .tab-btn i { font-size: 14px; }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Input Section */
+  .input-section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 28px;
+    margin-bottom: 24px;
+  }
+  .input-section-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--fg-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .input-section-label i { color: var(--accent); }
+
+  .comment-input-wrapper {
+    position: relative;
+  }
+  .comment-input {
+    width: 100%;
+    min-height: 100px;
+    padding: 16px 18px;
+    padding-right: 50px;
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--fg);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    resize: vertical;
+    transition: border-color 0.25s, box-shadow 0.25s;
+    outline: none;
+  }
+  .comment-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+  .comment-input::placeholder { color: var(--fg-dim); }
+  .char-count {
+    position: absolute;
+    bottom: 12px;
+    right: 14px;
+    font-size: 11px;
+    color: var(--fg-dim);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .input-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    padding: 12px 24px;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-secondary));
+    color: #fff;
+    box-shadow: 0 4px 16px var(--accent-glow);
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 24px var(--accent-glow); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-secondary {
+    background: var(--bg);
+    color: var(--fg-muted);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { color: var(--fg); border-color: var(--fg-dim); }
+
+  /* Quick samples */
+  .quick-samples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .sample-chip {
+    padding: 7px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 12px;
+    color: var(--fg-muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sample-chip:hover {
+    border-color: var(--accent);
+    color: var(--fg);
+    background: rgba(245,96,64,0.06);
+  }
+
+  /* Result Card */
+  .result-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 28px;
+    margin-bottom: 24px;
+    display: none;
+    animation: slideUp 0.4s ease;
+  }
+  .result-card.visible { display: block; }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .result-verdict {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .verdict-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+  }
+  .verdict-icon.spam {
+    background: var(--spam-bg);
+    color: var(--spam);
+    border: 2px solid var(--spam-border);
+    box-shadow: 0 0 20px rgba(255,23,68,0.15);
+  }
+  .verdict-icon.safe {
+    background: var(--safe-bg);
+    color: var(--safe);
+    border: 2px solid var(--safe-border);
+    box-shadow: 0 0 20px rgba(0,200,81,0.15);
+  }
+  .verdict-icon.warn {
+    background: var(--warn-bg);
+    color: var(--warn);
+    border: 2px solid var(--warn-border);
+    box-shadow: 0 0 20px rgba(255,171,0,0.15);
+  }
+  .verdict-text h2 {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.3px;
+  }
+  .verdict-text p {
+    font-size: 13px;
+    color: var(--fg-muted);
+    margin-top: 2px;
+  }
+  .confidence-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 28px;
+    font-weight: 700;
+  }
+  .confidence-badge.spam { color: var(--spam); }
+  .confidence-badge.safe { color: var(--safe); }
+  .confidence-badge.warn { color: var(--warn); }
+
+  /* Confidence bar */
+  .confidence-bar-wrapper {
+    margin-bottom: 22px;
+  }
+  .confidence-bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--fg-muted);
+    margin-bottom: 6px;
+  }
+  .confidence-bar {
+    height: 6px;
+    background: var(--bg);
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+  }
+  .confidence-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    position: relative;
+  }
+  .confidence-bar-fill.spam { background: linear-gradient(90deg, var(--warn), var(--spam)); }
+  .confidence-bar-fill.safe { background: linear-gradient(90deg, #69f0ae, var(--safe)); }
+  .confidence-bar-fill.warn { background: linear-gradient(90deg, #ffd740, var(--warn)); }
+
+  /* Rules breakdown */
+  .rules-breakdown {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+  }
+  .rule-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--bg);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    font-size: 13px;
+    transition: all 0.2s;
+  }
+  .rule-item.triggered {
+    border-color: var(--spam-border);
+    background: var(--spam-bg);
+  }
+  .rule-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--fg-dim);
+    flex-shrink: 0;
+  }
+  .rule-item.triggered .rule-dot {
+    background: var(--spam);
+    box-shadow: 0 0 8px rgba(255,23,68,0.5);
+    animation: pulse 1.5s ease infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 8px rgba(255,23,68,0.5); }
+    50% { box-shadow: 0 0 14px rgba(255,23,68,0.8); }
+  }
+  .rule-name { flex: 1; color: var(--fg-muted); }
+  .rule-item.triggered .rule-name { color: var(--fg); }
+  .rule-score {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fg-dim);
+  }
+  .rule-item.triggered .rule-score { color: var(--spam); }
+
+  /* Analyzed comment display */
+  .analyzed-comment {
+    padding: 14px 18px;
+    background: var(--bg);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 20px;
+    color: var(--fg-muted);
+    word-break: break-word;
+  }
+  .analyzed-comment .highlight-spam {
+    background: rgba(255,23,68,0.2);
+    color: var(--spam);
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-weight: 600;
+  }
+
+  /* Batch tab */
+  .batch-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
+  }
+  .batch-item {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    transition: all 0.3s;
+    animation: slideUp 0.4s ease backwards;
+  }
+  .batch-item:hover { border-color: var(--fg-dim); }
+  .batch-item-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .batch-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--border);
+  }
+  .batch-username {
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .batch-time {
+    font-size: 11px;
+    color: var(--fg-dim);
+    margin-left: auto;
+  }
+  .batch-comment-text {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--fg-muted);
+    margin-bottom: 12px;
+    word-break: break-word;
+  }
+  .batch-result-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .batch-badge {
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .batch-badge.spam { background: var(--spam-bg); color: var(--spam); border: 1px solid var(--spam-border); }
+  .batch-badge.safe { background: var(--safe-bg); color: var(--safe); border: 1px solid var(--safe-border); }
+  .batch-badge.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-border); }
+  .batch-confidence {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .batch-confidence.spam { color: var(--spam); }
+  .batch-confidence.safe { color: var(--safe); }
+  .batch-confidence.warn { color: var(--warn); }
+
+  /* Stats tab */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+    text-align: center;
+    transition: all 0.3s;
+  }
+  .stat-card:hover { border-color: var(--fg-dim); transform: translateY(-2px); }
+  .stat-card-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 12px;
+    font-size: 18px;
+  }
+  .stat-card-icon.red { background: var(--spam-bg); color: var(--spam); }
+  .stat-card-icon.green { background: var(--safe-bg); color: var(--safe); }
+  .stat-card-icon.yellow { background: var(--warn-bg); color: var(--warn); }
+  .stat-card-icon.orange { background: rgba(245,96,64,0.12); color: var(--accent); }
+  .stat-card-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 28px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .stat-card-label {
+    font-size: 12px;
+    color: var(--fg-muted);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+
+  /* Chart container */
+  .chart-container {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 28px;
+    margin-bottom: 24px;
+  }
+  .chart-title {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .chart-title i { color: var(--accent); }
+  .bar-chart { display: flex; flex-direction: column; gap: 12px; }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .bar-label {
+    width: 140px;
+    font-size: 12px;
+    color: var(--fg-muted);
+    text-align: right;
+    flex-shrink: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bar-track {
+    flex: 1;
+    height: 24px;
+    background: var(--bg);
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 6px;
+    transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    display: flex;
+    align-items: center;
+    padding-left: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    min-width: fit-content;
+  }
+  .bar-fill.red { background: linear-gradient(90deg, var(--accent), var(--spam)); }
+  .bar-fill.green { background: linear-gradient(90deg, #69f0ae, var(--safe)); }
+  .bar-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--fg-dim);
+    width: 40px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* Donut chart */
+  .donut-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 40px;
+    flex-wrap: wrap;
+  }
+  .donut-canvas { flex-shrink: 0; }
+  .donut-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+  .legend-label { font-size: 13px; color: var(--fg-muted); }
+  .legend-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 600;
+    margin-left: auto;
+    padding-left: 20px;
+  }
+
+  /* Toast */
+  .toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .toast {
+    padding: 14px 20px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+    animation: toastIn 0.3s ease, toastOut 0.3s ease 2.7s forwards;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 360px;
+  }
+  .toast i { font-size: 16px; }
+  .toast.success i { color: var(--safe); }
+  .toast.error i { color: var(--spam); }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateX(40px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes toastOut {
+    from { opacity: 1; }
+    to { opacity: 0; transform: translateY(-10px); }
+  }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--fg-dim);
+  }
+  .empty-state i {
+    font-size: 48px;
+    margin-bottom: 16px;
+    opacity: 0.4;
+  }
+  .empty-state p { font-size: 14px; }
+
+  /* Rules info panel */
+  .rules-info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+  }
+  .rule-info-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    transition: all 0.2s;
+  }
+  .rule-info-card:hover { border-color: var(--fg-dim); }
+  .rule-info-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .rule-info-weight {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--accent);
+    border: 1px solid var(--border);
+    margin-left: auto;
+  }
+  .rule-info-desc {
+    font-size: 13px;
+    color: var(--fg-muted);
+    line-height: 1.5;
+  }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    .app-header { flex-direction: column; align-items: flex-start; }
+    .header-stats { align-self: flex-start; }
+    .batch-grid { grid-template-columns: 1fr; }
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .donut-wrapper { flex-direction: column; }
+    .rules-breakdown { grid-template-columns: 1fr; }
+    .rules-info-grid { grid-template-columns: 1fr; }
+    .bar-label { width: 100px; font-size: 11px; }
+  }
+
+  /* Animations for items */
+  .batch-item:nth-child(1) { animation-delay: 0.05s; }
+  .batch-item:nth-child(2) { animation-delay: 0.1s; }
+  .batch-item:nth-child(3) { animation-delay: 0.15s; }
+  .batch-item:nth-child(4) { animation-delay: 0.2s; }
+  .batch-item:nth-child(5) { animation-delay: 0.25s; }
+  .batch-item:nth-child(6) { animation-delay: 0.3s; }
+  .batch-item:nth-child(7) { animation-delay: 0.35s; }
+  .batch-item:nth-child(8) { animation-delay: 0.4s; }
+  .batch-item:nth-child(9) { animation-delay: 0.45s; }
+  .batch-item:nth-child(10) { animation-delay: 0.5s; }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-atmosphere"></div>
+<div class="noise-overlay"></div>
+<div class="toast-container" id="toastContainer"></div>
+
+<div class="app-container">
+  <!-- Header -->
+  <header class="app-header">
+    <div class="logo-group">
+      <div class="logo-icon"><i class="fa-solid fa-shield-halved"></i></div>
+      <div class="logo-text">
+        <h1>SpamGuard</h1>
+        <p>Instagram Comment Analyzer</p>
+      </div>
+    </div>
+    <div class="header-stats">
+      <div class="header-stat">
+        <div class="header-stat-value" id="totalAnalyzed">0</div>
+        <div class="header-stat-label">Analyzed</div>
+      </div>
+      <div class="header-stat">
+        <div class="header-stat-value" style="color:var(--spam)" id="totalSpam">0</div>
+        <div class="header-stat-label">Spam</div>
+      </div>
+      <div class="header-stat">
+        <div class="header-stat-value" style="color:var(--safe)" id="totalSafe">0</div>
+        <div class="header-stat-label">Safe</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Tabs -->
+  <nav class="tab-bar" role="tablist">
+    <button class="tab-btn active" data-tab="analyze" role="tab" aria-selected="true">
+      <i class="fa-solid fa-magnifying-glass"></i> Analyze
+    </button>
+    <button class="tab-btn" data-tab="batch" role="tab" aria-selected="false">
+      <i class="fa-solid fa-layer-group"></i> Batch Scan
+    </button>
+    <button class="tab-btn" data-tab="rules" role="tab" aria-selected="false">
+      <i class="fa-solid fa-gears"></i> Detection Rules
+    </button>
+    <button class="tab-btn" data-tab="stats" role="tab" aria-selected="false">
+      <i class="fa-solid fa-chart-pie"></i> Statistics
+    </button>
+  </nav>
+
+  <!-- Tab: Analyze -->
+  <section class="tab-content active" id="tab-analyze">
+    <div class="input-section">
+      <div class="input-section-label">
+        <i class="fa-solid fa-comment-dots"></i> Enter a Comment to Analyze
+      </div>
+      <div class="comment-input-wrapper">
+        <textarea class="comment-input" id="singleInput" placeholder="Paste an Instagram comment here..." maxlength="500" aria-label="Comment text input"></textarea>
+        <span class="char-count" id="charCount">0/500</span>
+      </div>
+      <div class="input-actions">
+        <button class="btn btn-primary" id="analyzeBtn" aria-label="Analyze comment">
+          <i class="fa-solid fa-bolt"></i> Analyze Now
+        </button>
+        <button class="btn btn-secondary" id="clearBtn" aria-label="Clear input">
+          <i class="fa-solid fa-eraser"></i> Clear
+        </button>
+      </div>
+      <div class="quick-samples" id="quickSamples"></div>
+    </div>
+
+    <div class="result-card" id="resultCard">
+      <div class="analyzed-comment" id="analyzedComment"></div>
+      <div class="result-header">
+        <div class="result-verdict">
+          <div class="verdict-icon" id="verdictIcon"><i class="fa-solid fa-shield-halved"></i></div>
+          <div class="verdict-text">
+            <h2 id="verdictTitle">--</h2>
+            <p id="verdictDesc">--</p>
+          </div>
+        </div>
+        <div class="confidence-badge" id="confidenceBadge">0%</div>
+      </div>
+      <div class="confidence-bar-wrapper">
+        <div class="confidence-bar-label">
+          <span>Spam Probability</span>
+          <span id="confidenceLabel">0%</span>
+        </div>
+        <div class="confidence-bar">
+          <div class="confidence-bar-fill" id="confidenceFill" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="input-section-label" style="margin-top:20px;margin-bottom:14px;">
+        <i class="fa-solid fa-list-check"></i> Rules Breakdown
+      </div>
+      <div class="rules-breakdown" id="rulesBreakdown"></div>
+    </div>
+  </section>
+
+  <!-- Tab: Batch -->
+  <section class="tab-content" id="tab-batch">
+    <div class="input-section">
+      <div class="input-section-label">
+        <i class="fa-solid fa-database"></i> Scan Sample Comments
+      </div>
+      <p style="font-size:13px;color:var(--fg-muted);margin-bottom:16px;">
+        Analyze a batch of sample Instagram comments to see the detector in action.
+      </p>
+      <div class="input-actions">
+        <button class="btn btn-primary" id="batchBtn">
+          <i class="fa-solid fa-play"></i> Run Batch Scan
+        </button>
+        <button class="btn btn-secondary" id="clearBatchBtn">
+          <i class="fa-solid fa-trash-can"></i> Clear Results
+        </button>
+      </div>
+    </div>
+    <div id="batchResults"></div>
+  </section>
+
+  <!-- Tab: Rules -->
+  <section class="tab-content" id="tab-rules">
+    <div class="input-section" style="margin-bottom:0;">
+      <div class="input-section-label">
+        <i class="fa-solid fa-brain"></i> How Detection Works
+      </div>
+      <p style="font-size:13px;color:var(--fg-muted);line-height:1.7;margin-bottom:20px;">
+        SpamGuard uses a multi-layered heuristic analysis engine. Each rule examines a different aspect of the comment
+        and contributes a weighted score. The final spam probability is calculated by combining all triggered rules
+        with diminishing returns to prevent any single rule from dominating. Comments scoring above 70% are classified
+        as spam, 40-70% as suspicious, and below 40% as safe.
+      </p>
+      <div class="rules-info-grid" id="rulesInfoGrid"></div>
+    </div>
+  </section>
+
+  <!-- Tab: Stats -->
+  <section class="tab-content" id="tab-stats">
+    <div class="stats-grid" id="statsGrid"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+      <div class="chart-container" id="ruleChartContainer">
+        <div class="chart-title"><i class="fa-solid fa-chart-bar"></i> Top Triggered Rules</div>
+        <div class="bar-chart" id="ruleBarChart"></div>
+      </div>
+      <div class="chart-container" id="donutChartContainer">
+        <div class="chart-title"><i class="fa-solid fa-chart-pie"></i> Classification Distribution</div>
+        <div class="donut-wrapper">
+          <canvas class="donut-canvas" id="donutCanvas" width="200" height="200"></canvas>
+          <div class="donut-legend" id="donutLegend"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+// ============================================================
+// SpamGuard - Instagram Comment Spam Detection Engine
+// ============================================================
+
+// --- Detection Rules Definition ---
+const RULES = [
+  {
+    id: 'url',
+    name: 'URL / Link Detection',
+    desc: 'Detects any URL, shortened link (bit.ly, t.co), or domain pattern in the comment.',
+    weight: 0.35,
+    test: (text) => {
+      const urlPatterns = [
+        /https?:\/\/[^\s]+/gi,
+        /www\.[^\s]+\.[a-z]{2,}/gi,
+        /\b(bit\.ly|t\.co|tinyurl|goo\.gl|ow\.ly|is\.gd|buff\.ly|rb\.gy|cutt\.ly)\b\/[^\s]*/gi,
+        /[a-z0-9-]+\.(com|net|org|io|xyz|top|shop|store|site|online|info|biz|me|cc|co|link)\/[^\s]*/gi
+      ];
+      let count = 0;
+      urlPatterns.forEach(p => { const m = text.match(p); if (m) count += m.length; });
+      return Math.min(count * 0.35, 0.7);
+    }
+  },
+  {
+    id: 'spamKeywords',
+    name: 'Spam Keywords',
+    desc: 'Matches common spam trigger words like buy, free, discount, click, earn, limited, etc.',
+    weight: 0.15,
+    test: (text) => {
+      const keywords = [
+        'buy now','click here','free trial','limited time','act now','don\'t miss',
+        'earn money','make money','extra income','side hustle','passive income',
+        'get rich','fast cash','easy money','crypto giveaway','airdrop',
+        'nft giveaway','free followers','gain followers','get followers',
+        'follow for follow','f4f','l4l','like for like','s4s',
+        'discount code','promo code','coupon','sale now','best price',
+        'cheap','wholesale','replica','knockoff','fake','counterfeit',
+        'sign up','register now','join now','subscribe now',
+        'check out','check my page','check my bio','link in bio',
+        'dm me','dm for details','message me','contact me',
+        'visit now','shop now','order now','claim your','get your free',
+        'weight loss','diet pill','miracle','secret formula','hack',
+        'get paid','work from home','no experience','instant results'
+      ];
+      const lower = text.toLowerCase();
+      let count = 0;
+      keywords.forEach(kw => { if (lower.includes(kw)) count++; });
+      return Math.min(count * 0.15, 0.75);
+    }
+  },
+  {
+    id: 'excessiveCaps',
+    name: 'Excessive Capitalization',
+    desc: 'Flags comments where more than 50% of alphabetic characters are uppercase.',
+    weight: 0.2,
+    test: (text) => {
+      const letters = text.replace(/[^a-zA-Z]/g, '');
+      if (letters.length < 5) return 0;
+      const caps = (text.match(/[A-Z]/g) || []).length;
+      const ratio = caps / letters.length;
+      return ratio > 0.5 ? Math.min((ratio - 0.5) * 2, 0.6) : 0;
+    }
+  },
+  {
+    id: 'emojiSpam',
+    name: 'Emoji Overload',
+    desc: 'Detects excessive emoji usage (more than 4 unique or more than 6 total).',
+    weight: 0.15,
+    test: (text) => {
+      const emojiRegex = /[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{200D}\u{20E3}\u{E0020}-\u{E007F}]/gu;
+      const emojis = text.match(emojiRegex) || [];
+      const unique = new Set(emojis).size;
+      if (unique > 4 || emojis.length > 6) {
+        return Math.min(0.2 + (Math.max(unique, emojis.length) - 4) * 0.08, 0.6);
+      }
+      return 0;
+    }
+  },
+  {
+    id: 'repeatedChars',
+    name: 'Character Repetition',
+    desc: 'Detects abnormal character repetition like "LOOOOL" or "!!!!!!".',
+    weight: 0.15,
+    test: (text) => {
+      let score = 0;
+      // Repeated same character 4+ times
+      const charRepeat = text.match(/(.)\1{3,}/g);
+      if (charRepeat) {
+        charRepeat.forEach(m => { score += Math.min(m.length * 0.05, 0.2); });
+      }
+      // Repeated word 2+ times
+      const words = text.toLowerCase().replace(/[^\w\s]/g, '').split(/\s+/);
+      const wordCounts = {};
+      words.forEach(w => { if (w.length > 2) wordCounts[w] = (wordCounts[w] || 0) + 1; });
+      Object.values(wordCounts).forEach(c => { if (c >= 2) score += 0.1; });
+      return Math.min(score, 0.5);
+    }
+  },
+  {
+    id: 'phoneNumbers',
+    name: 'Phone Number Patterns',
+    desc: 'Detects phone numbers in various formats including international.',
+    weight: 0.3,
+    test: (text) => {
+      const phonePatterns = [
+        /\+?\d[\d\s\-().]{8,}/g,
+        /\(\d{3}\)\s*\d{3}[\-\s]?\d{4}/g,
+        /\d{3}[\-\s.]\d{3}[\-\s.]\d{4}/g,
+        /\+\d{1,3}[\s\-]\d{4,}/g
+      ];
+      let count = 0;
+      phonePatterns.forEach(p => { const m = text.match(p); if (m) count += m.length; });
+      return count > 0 ? Math.min(count * 0.3, 0.6) : 0;
+    }
+  },
+  {
+    id: 'hashtagSpam',
+    name: 'Hashtag Overload',
+    desc: 'Flags comments with excessive hashtags (more than 5) or hashtag-only comments.',
+    weight: 0.1,
+    test: (text) => {
+      const hashtags = text.match(/#[\w]+/g) || [];
+      const stripped = text.replace(/#[\w]+/g, '').trim();
+      if (hashtags.length > 5) return Math.min(0.1 + (hashtags.length - 5) * 0.06, 0.45);
+      if (stripped.length === 0 && hashtags.length > 0) return 0.3;
+      return 0;
+    }
+  },
+  {
+    id: 'mentionSpam',
+    name: 'Excessive Mentions',
+    desc: 'Flags comments tagging multiple users (more than 3 mentions often indicates spam).',
+    weight: 0.15,
+    test: (text) => {
+      const mentions = text.match(/@[\w.]+/g) || [];
+      if (mentions.length > 3) return Math.min(0.15 + (mentions.length - 3) * 0.1, 0.5);
+      return 0;
+    }
+  },
+  {
+    id: 'genericGreeting',
+    name: 'Generic Greeting + Pattern',
+    desc: 'Detects generic greetings combined with suspicious elements (links, DM requests, etc.).',
+    weight: 0.2,
+    test: (text) => {
+      const greetings = ['hello','hi there','hey','good morning','good evening','dear friend','nice post','great post','love this','amazing','wow','beautiful'];
+      const lower = text.toLowerCase().trim();
+      const hasGreeting = greetings.some(g => lower.startsWith(g) || lower === g);
+      if (!hasGreeting) return 0;
+      const hasSuspicious = /link|dm|check|bio|click|free|buy|follow|http|www|\.com/gi.test(text);
+      return hasSuspicious ? 0.25 : 0;
+    }
+  },
+  {
+    id: 'shortSuspicious',
+    name: 'Short Suspicious Pattern',
+    desc: 'Catches very short comments that are just links, DM requests, or single spam words.',
+    weight: 0.2,
+    test: (text) => {
+      const trimmed = text.trim();
+      if (trimmed.length > 30) return 0;
+      const patterns = [
+        /^(dm me|check bio|link in bio|click here|buy now|free|f4f|l4l|s4s|follow|www\.|http|@)/i,
+        /^[\d\s\-().+]{8,}$/,
+        /^#[\w\s]+$/,
+      ];
+      return patterns.some(p => p.test(trimmed)) ? 0.4 : 0;
+    }
+  },
+  {
+    id: 'specialCharRatio',
+    name: 'Special Character Ratio',
+    desc: 'Flags comments where special characters make up a disproportionate amount of the text.',
+    weight: 0.1,
+    test: (text) => {
+      const alphaNum = (text.match(/[a-zA-Z0-9]/g) || []).length;
+      const special = text.length - alphaNum - (text.match(/\s/g) || []).length;
+      if (text.length < 10) return 0;
+      const ratio = special / text.length;
+      return ratio > 0.5 ? Math.min((ratio - 0.5) * 0.8, 0.4) : 0;
+    }
+  },
+  {
+    id: 'impersonation',
+    name: 'Impersonation / Official Claim',
+    desc: 'Detects fake official claims like "Instagram verified", "official page", "admin here".',
+    weight: 0.35,
+    test: (text) => {
+      const patterns = [
+        /instagram\s*(verified|official|admin|support|team)/gi,
+        /official\s*(page|account|store|site)/gi,
+        /admin\s*(here|team|support)/gi,
+        /your\s*account\s*(will be|has been|is going to be)/gi,
+        /verify\s*your\s*account/gi,
+        /congratulations?\s*you\s*(won|have been|are)/gi,
+        /you\s*(have been|are)\s*(selected|chosen|qualified)/gi
+      ];
+      let count = 0;
+      patterns.forEach(p => { if (p.test(text)) count++; });
+      return Math.min(count * 0.35, 0.8);
+    }
+  }
+];
+
+// --- Core Analysis Engine ---
+function analyzeComment(text) {
+  if (!text || !text.trim()) return null;
+
+  const results = {};
+  let totalScore = 0;
+
+  RULES.forEach(rule => {
+    const score = rule.test(text);
+    results[rule.id] = {
+      name: rule.name,
+      score: Math.round(score * 100) / 100,
+      weight: rule.weight,
+      triggered: score > 0
+    };
+    // Diminishing returns: each additional rule adds less
+    if (score > 0) {
+      totalScore += score * (1 - totalScore * 0.3);
+    }
+  });
+
+  totalScore = Math.min(totalScore, 1);
+  const spamProbability = Math.round(totalScore * 100);
+
+  let verdict, verdictClass, verdictDesc;
+  if (spamProbability >= 70) {
+    verdict = 'Spam Detected';
+    verdictClass = 'spam';
+    verdictDesc = 'This comment exhibits strong spam characteristics and should be flagged or removed.';
+  } else if (spamProbability >= 40) {
+    verdict = 'Suspicious';
+    verdictClass = 'warn';
+    verdictDesc = 'This comment has some spam-like traits but could also be legitimate. Review manually.';
+  } else {
+    verdict = 'Safe';
+    verdictClass = 'safe';
+    verdictDesc = 'This comment appears to be a genuine, legitimate user comment.';
+  }
+
+  return { spamProbability, verdict, verdictClass, verdictDesc, results, text };
+}
+
+// --- Highlight spam parts in text ---
+function highlightSpamText(text) {
+  let html = escapeHtml(text);
+  // Highlight URLs
+  html = html.replace(/(https?:\/\/[^\s]+|www\.[^\s]+\.[a-z]{2,}|[a-z0-9-]+\.(com|net|org|io|xyz|top|shop|store|site|online|info)\/[^\s]*)/gi,
+    '<span class="highlight-spam">$1</span>');
+  // Highlight phone numbers
+  html = html.replace(/(\+?\d[\d\s\-().]{8,})/g, '<span class="highlight-spam">$1</span>');
+  // Highlight spam keywords
+  const kws = ['buy now','click here','free trial','limited time','earn money','make money','free followers',
+    'follow for follow','f4f','l4l','discount code','promo code','dm me','link in bio','check my bio',
+    'check my page','sign up','join now','subscribe now','order now','shop now','get rich','fast cash',
+    'work from home','congratulations','verify your account','official page','admin here','instagram verified'];
+  kws.forEach(kw => {
+    const regex = new RegExp(`(${escapeRegex(kw)})`, 'gi');
+    html = html.replace(regex, '<span class="highlight-spam">$1</span>');
+  });
+  // Highlight excessive repeated chars
+  html = html.replace(/(.)\1{4,}/g, '<span class="highlight-spam">$&</span>');
+  return html;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// --- Sample Data ---
+const SAMPLE_COMMENTS = [
+  { user: 'sarah_designs', text: 'Love the composition in this shot! The lighting is perfect.', time: '2m ago' },
+  { user: 'cheapshoes99', text: 'BUY NOW! Best replica shoes at the LOWEST prices! Visit www.cheapkicks.shop and use code SAVE50 for 50% OFF! Limited time only!!!', time: '5m ago' },
+  { user: 'mike_travel', text: 'Where was this taken? I need to add it to my bucket list.', time: '8m ago' },
+  { user: 'crypto_guru2024', text: 'FREE CRYPTO GIVEAWAY!!! Send 0.1 ETH to 0x7a3b... and get 1 ETH back! Act NOW before it ends! DM me for details!', time: '12m ago' },
+  { user: 'jessica.art', text: 'This is so inspiring. Would love to collaborate sometime!', time: '15m ago' },
+  { user: 'gain_followers_fast', text: 'Want 10K followers FREE? Follow these steps: 1. Follow @gain_followers_fast 2. Like this comment 3. DM me "GROW" f4f l4l s4s', time: '18m ago' },
+  { user: 'alex_photo', text: 'Nice edit! What filter did you use?', time: '22m ago' },
+  { user: 'official_instagram_admin', text: 'CONGRATULATIONS! Your account has been selected for verification. Click here to verify: https://insta-verify-now.top/claim', time: '25m ago' },
+  { user: 'emma.writes', text: 'This made my day. So beautiful.', time: '30m ago' },
+  { user: 'deals_hunter', text: 'Hey check out my page for amazing deals! Link in bio! DM me for discount codes! www.deals-hunter.xyz/shop', time: '35m ago' },
+  { user: 'david_runs', text: 'Great progress! Keep pushing.', time: '40m ago' },
+  { user: 'weightloss_tips', text: 'Lost 30 pounds in 2 weeks with this ONE secret trick! Click the link in my bio NOW! Results guaranteed!!! #weightloss #diet #fatburn', time: '42m ago' },
+  { user: 'nina_cooking', text: 'Recipe please! This looks absolutely delicious.', time: '48m ago' },
+  { user: 'bot_fashion777', text: 'LOOOOL THIS IS AMAZINGGGG!!!!!! Check out our store for the BEST fashion deals!!! www.fashion777.online #fashion #style #deals #shopping #trending #viral #musthave #sale #discount #cheap', time: '55m ago' },
+  { user: 'tom_music', text: 'The vibes in this are immaculate', time: '1h ago' },
+  { user: 'make_money_2024', text: 'Earn $500/day working from home! No experience needed! Sign up now at makemoney2024.biz - limited spots available! Call +1 (800) 555-0199', time: '1h ago' },
+  { user: 'lily_pets', text: 'Omg the cat!!! So cute I cant handle it', time: '1h ago' },
+  { user: 'nft_drop_alert', text: 'HUGE NFT AIRDROP! Free mint for first 1000! @user1 @user2 @user3 @user4 @user5 dont miss out! Link in bio!', time: '2h ago' },
+  { user: 'karate_kevin', text: 'Clean technique right there. Respect.', time: '2h ago' },
+  { user: 'hello_friend_123', text: 'Hello! Nice post. Check my page for more great content! DM me', time: '3h ago' }
+];
+
+const QUICK_SAMPLES = [
+  'BUY NOW! Best prices at www.shoes-deal.shop!!!',
+  'Love this photo! The colors are stunning.',
+  'FREE FOLLOWERS! DM me "GROW" f4f l4l s4s',
+  'Great shot! What camera did you use?',
+  'CONGRATULATIONS! Verify your account: insta-verify.top',
+  'This is so inspiring, thanks for sharing!'
+];
+
+// --- State ---
+let analysisHistory = [];
+let ruleTriggerCounts = {};
+RULES.forEach(r => ruleTriggerCounts[r.id] = 0);
+
+// --- DOM Elements ---
+const singleInput = document.getElementById('singleInput');
+const charCount = document.getElementById('charCount');
+const analyzeBtn = document.getElementById('analyzeBtn');
+const clearBtn = document.getElementById('clearBtn');
+const resultCard = document.getElementById('resultCard');
+const analyzedComment = document.getElementById('analyzedComment');
+const verdictIcon = document.getElementById('verdictIcon');
+const verdictTitle = document.getElementById('verdictTitle');
+const verdictDesc = document.getElementById('verdictDesc');
+const confidenceBadge = document.getElementById('confidenceBadge');
+const confidenceFill = document.getElementById('confidenceFill');
+const confidenceLabel = document.getElementById('confidenceLabel');
+const rulesBreakdown = document.getElementById('rulesBreakdown');
+const quickSamplesEl = document.getElementById('quickSamples');
+const batchBtn = document.getElementById('batchBtn');
+const clearBatchBtn = document.getElementById('clearBatchBtn');
+const batchResults = document.getElementById('batchResults');
+const toastContainer = document.getElementById('toastContainer');
+
+// --- Initialize ---
+function init() {
+  // Quick samples
+  QUICK_SAMPLES.forEach(sample => {
+    const chip = document.createElement('div');
+    chip.className = 'sample-chip';
+    chip.textContent = sample;
+    chip.addEventListener('click', () => {
+      singleInput.value = sample;
+      updateCharCount();
+      singleInput.focus();
+    });
+    quickSamplesEl.appendChild(chip);
+  });
+
+  // Rules info
+  const rulesInfoGrid = document.getElementById('rulesInfoGrid');
+  RULES.forEach(rule => {
+    const card = document.createElement('div');
+    card.className = 'rule-info-card';
+    card.innerHTML = `
+      <div class="rule-info-header">
+        <i class="fa-solid fa-circle-nodes" style="color:var(--accent);font-size:14px;"></i>
+        <span style="font-size:13px;font-weight:700;">${rule.name}</span>
+        <span class="rule-info-weight">Weight: ${rule.weight}</span>
+      </div>
+      <p class="rule-info-desc">${rule.desc}</p>
+    `;
+    rulesInfoGrid.appendChild(card);
+  });
+
+  // Tab switching
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'stats') renderStats();
+    });
+  });
+
+  // Input events
+  singleInput.addEventListener('input', updateCharCount);
+  analyzeBtn.addEventListener('click', runSingleAnalysis);
+  clearBtn.addEventListener('click', clearSingle);
+  singleInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runSingleAnalysis();
+  });
+  batchBtn.addEventListener('click', runBatchAnalysis);
+  clearBatchBtn.addEventListener('click', () => {
+    batchResults.innerHTML = '';
+    showToast('Batch results cleared', 'success');
+  });
+
+  updateCharCount();
+}
+
+function updateCharCount() {
+  charCount.textContent = `${singleInput.value.length}/500`;
+}
+
+function clearSingle() {
+  singleInput.value = '';
+  resultCard.classList.remove('visible');
+  updateCharCount();
+  singleInput.focus();
+}
+
+function runSingleAnalysis() {
+  const text = singleInput.value.trim();
+  if (!text) {
+    showToast('Please enter a comment to analyze', 'error');
+    return;
+  }
+
+  const result = analyzeComment(text);
+  if (!result) return;
+
+  // Record history
+  analysisHistory.push(result);
+  RULES.forEach(rule => {
+    if (result.results[rule.id].triggered) ruleTriggerCounts[rule.id]++;
+  });
+  updateHeaderStats();
+
+  // Display result
+  analyzedComment.innerHTML = highlightSpamText(result.text);
+  verdictIcon.className = 'verdict-icon ' + result.verdictClass;
+  const iconMap = { spam: 'fa-skull-crossbones', safe: 'fa-shield-halved', warn: 'fa-triangle-exclamation' };
+  verdictIcon.innerHTML = `<i class="fa-solid ${iconMap[result.verdictClass]}"></i>`;
+  verdictTitle.textContent = result.verdict;
+  verdictTitle.style.color = result.verdictClass === 'spam' ? 'var(--spam)' : result.verdictClass === 'safe' ? 'var(--safe)' : 'var(--warn)';
+  verdictDesc.textContent = result.verdictDesc;
+  confidenceBadge.textContent = result.spamProbability + '%';
+  confidenceBadge.className = 'confidence-badge ' + result.verdictClass;
+  confidenceFill.style.width = result.spamProbability + '%';
+  confidenceFill.className = 'confidence-bar-fill ' + result.verdictClass;
+  confidenceLabel.textContent = result.spamProbability + '%';
+
+  // Rules breakdown
+  rulesBreakdown.innerHTML = '';
+  RULES.forEach(rule => {
+    const r = result.results[rule.id];
+    const item = document.createElement('div');
+    item.className = 'rule-item' + (r.triggered ? ' triggered' : '');
+    item.innerHTML = `
+      <span class="rule-dot"></span>
+      <span class="rule-name">${rule.name}</span>
+      <span class="rule-score">${r.triggered ? (Math.round(r.score * 100) + '%') : '--'}</span>
+    `;
+    rulesBreakdown.appendChild(item);
+  });
+
+  resultCard.classList.add('visible');
+  resultCard.style.animation = 'none';
+  resultCard.offsetHeight; // reflow
+  resultCard.style.animation = 'slideUp 0.4s ease';
+
+  showToast(result.verdictClass === 'spam' ? 'Spam detected!' : result.verdictClass === 'warn' ? 'Suspicious comment' : 'Comment appears safe',
+    result.verdictClass === 'spam' ? 'error' : 'success');
+}
+
+function runBatchAnalysis() {
+  batchResults.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.className = 'batch-grid';
+
+  SAMPLE_COMMENTS.forEach((sample, i) => {
+    const result = analyzeComment(sample.text);
+    if (!result) return;
+
+    // Record history
+    analysisHistory.push(result);
+    RULES.forEach(rule => {
+      if (result.results[rule.id].triggered) ruleTriggerCounts[rule.id]++;
+    });
+
+    const seed = sample.user.length * 7 + i * 13;
+    const item = document.createElement('div');
+    item.className = 'batch-item';
+    item.style.animationDelay = (i * 0.06) + 's';
+    item.innerHTML = `
+      <div class="batch-item-header">
+        <img class="batch-avatar" src="https://picsum.photos/seed/${seed}/64/64.jpg" alt="${sample.user} avatar" loading="lazy">
+        <span class="batch-username">@${sample.user}</span>
+        <span class="batch-time">${sample.time}</span>
+      </div>
+      <div class="batch-comment-text">${escapeHtml(sample.text)}</div>
+      <div class="batch-result-row">
+        <span class="batch-badge ${result.verdictClass}">${result.verdict}</span>
+        <span class="batch-confidence ${result.verdictClass}">${result.spamProbability}%</span>
+      </div>
+    `;
+    grid.appendChild(item);
+  });
+
+  batchResults.appendChild(grid);
+  updateHeaderStats();
+  showToast(`Analyzed ${SAMPLE_COMMENTS.length} comments`, 'success');
+}
+
+function updateHeaderStats() {
+  document.getElementById('totalAnalyzed').textContent = analysisHistory.length;
+  document.getElementById('totalSpam').textContent = analysisHistory.filter(r => r.verdictClass === 'spam').length;
+  document.getElementById('totalSafe').textContent = analysisHistory.filter(r => r.verdictClass === 'safe').length;
+}
+
+function renderStats() {
+  const total = analysisHistory.length;
+  const spamCount = analysisHistory.filter(r => r.verdictClass === 'spam').length;
+  const safeCount = analysisHistory.filter(r => r.verdictClass === 'safe').length;
+  const warnCount = analysisHistory.filter(r => r.verdictClass === 'warn').length;
+  const avgSpamProb = total > 0 ? Math.round(analysisHistory.reduce((s, r) => s + r.spamProbability, 0) / total) : 0;
+
+  // Stat cards
+  const statsGrid = document.getElementById('statsGrid');
+  statsGrid.innerHTML = `
+    <div class="stat-card">
+      <div class="stat-card-icon orange"><i class="fa-solid fa-magnifying-glass-chart"></i></div>
+      <div class="stat-card-value">${total}</div>
+      <div class="stat-card-label">Total Analyzed</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-card-icon red"><i class="fa-solid fa-bug"></i></div>
+      <div class="stat-card-value" style="color:var(--spam)">${spamCount}</div>
+      <div class="stat-card-label">Spam Detected</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-card-icon green"><i class="fa-solid fa-check-circle"></i></div>
+      <div class="stat-card-value" style="color:var(--safe)">${safeCount}</div>
+      <div class="stat-card-label">Safe Comments</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-card-icon yellow"><i class="fa-solid fa-exclamation-circle"></i></div>
+      <div class="stat-card-value" style="color:var(--warn)">${warnCount}</div>
+      <div class="stat-card-label">Suspicious</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-card-icon red"><i class="fa-solid fa-percent"></i></div>
+      <div class="stat-card-value">${total > 0 ? Math.round(spamCount / total * 100) : 0}%</div>
+      <div class="stat-card-label">Spam Rate</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-card-icon orange"><i class="fa-solid fa-chart-line"></i></div>
+      <div class="stat-card-value">${avgSpamProb}%</div>
+      <div class="stat-card-label">Avg Spam Score</div>
+    </div>
+  `;
+
+  // Bar chart - top triggered rules
+  const sortedRules = RULES.map(r => ({ ...r, count: ruleTriggerCounts[r.id] }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  const maxCount = Math.max(...sortedRules.map(r => r.count), 1);
+  const barChart = document.getElementById('ruleBarChart');
+  barChart.innerHTML = '';
+  if (total === 0) {
+    barChart.innerHTML = '<div class="empty-state"><i class="fa-solid fa-chart-bar"></i><p>Analyze some comments first to see rule statistics</p></div>';
+  } else {
+    sortedRules.forEach((rule, i) => {
+      const pct = Math.round(rule.count / maxCount * 100);
+      const row = document.createElement('div');
+      row.className = 'bar-row';
+      row.innerHTML = `
+        <span class="bar-label" title="${rule.name}">${rule.name}</span>
+        <div class="bar-track">
+          <div class="bar-fill red" style="width:0%;" data-width="${pct}%">${rule.count > 0 ? rule.count : ''}</div>
+        </div>
+        <span class="bar-value">${rule.count}</span>
+      `;
+      barChart.appendChild(row);
+      // Animate bar
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          row.querySelector('.bar-fill').style.width = pct + '%';
+        }, i * 80);
+      });
+    });
+  }
+
+  // Donut chart
+  const canvas = document.getElementById('donutCanvas');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = 200 * dpr;
+  canvas.height = 200 * dpr;
+  canvas.style.width = '200px';
+  canvas.style.height = '200px';
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, 200, 200);
+
+  const cx = 100, cy = 100, radius = 75, thickness = 28;
+  const data = [
+    { label: 'Spam', value: spamCount, color: '#ff1744' },
+    { label: 'Suspicious', value: warnCount, color: '#ffab00' },
+    { label: 'Safe', value: safeCount, color: '#00c851' }
+  ];
+  const sum = data.reduce((s, d) => s + d.value, 0);
+
+  if (sum === 0) {
+    // Empty state ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = '#2a2a2a';
+    ctx.lineWidth = thickness;
+    ctx.stroke();
+    ctx.fillStyle = '#555';
+    ctx.font = '600 14px "Plus Jakarta Sans"';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('No Data', cx, cy);
+  } else {
+    let startAngle = -Math.PI / 2;
+    data.forEach(d => {
+      if (d.value === 0) return;
+      const sweep = (d.value / sum) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, startAngle, startAngle + sweep);
+      ctx.strokeStyle = d.color;
+      ctx.lineWidth = thickness;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      startAngle += sweep + 0.03; // small gap
+    });
+    // Center text
+    ctx.fillStyle = '#fafafa';
+    ctx.font = '700 26px "JetBrains Mono"';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sum, cx, cy - 8);
+    ctx.fillStyle = '#8e8e8e';
+    ctx.font = '500 11px "Plus Jakarta Sans"';
+    ctx.fillText('TOTAL', cx, cy + 14);
+  }
+
+  // Legend
+  const legend = document.getElementById('donutLegend');
+  legend.innerHTML = '';
+  data.forEach(d => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `
+      <span class="legend-dot" style="background:${d.color}"></span>
+      <span class="legend-label">${d.label}</span>
+      <span class="legend-value" style="color:${d.color}">${d.value}</span>
+    `;
+    legend.appendChild(item);
+  });
+}
+
+function showToast(message, type = 'success') {
+  const toast = document.createElement('div');
+  toast.className = 'toast ' + type;
+  const icon = type === 'success' ? 'fa-circle-check' : 'fa-circle-xmark';
+  toast.innerHTML = `<i class="fa-solid ${icon}"></i> ${message}`;
+  toastContainer.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+
+// --- Start ---
+init();
+</script>
+</body>
+</html>
